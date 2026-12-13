@@ -18,3 +18,5 @@ debug_*.png
 debug_*.txt
 .neon
 .agents/*
+.vercel
+frontend/.env*
