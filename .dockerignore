@@ -1,8 +1,13 @@
 .git
 .venv
 .env
+.neon
+.agents
 frontend
 node_modules
+neon.ts
+package.json
+package-lock.json
 __pycache__
 *.pyc
 downloads/*
