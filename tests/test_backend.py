@@ -12,6 +12,9 @@ import httpx
 import openpyxl
 import pandas as pd
 
+# Isolate unit tests from any live DATABASE_URL configured in .env.
+os.environ["DATABASE_URL"] = ""
+
 from backend.agents.listing_ai_agent import AIProcessor, _heuristic_enrich
 from backend.main import _compute_summary, _load_history, app, jobs
 from backend.prompts import (

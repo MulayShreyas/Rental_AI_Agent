@@ -166,7 +166,7 @@ class ExcelGenerator:
         file_path = os.path.join(self.output_dir, f"{job_id}.csv")
         df = self._prepare_dataframe(data)
         for col in df.columns:
-            if df[col].dtype == object:
+            if df[col].dtype == object or pd.api.types.is_string_dtype(df[col]):
                 df[col] = df[col].map(_neutralize_formula_csv)
         df.to_csv(file_path, index=False, encoding="utf-8-sig")
         return file_path
