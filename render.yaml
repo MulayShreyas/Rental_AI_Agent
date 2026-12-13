@@ -9,8 +9,6 @@ services:
         sync: false
       - key: AUTH_SECRET
         generateValue: true
-      - key: APP_ADMIN_TOKEN
-        generateValue: true
       - key: AI_PROVIDER
         value: auto
       - key: CORS_ORIGINS

@@ -410,32 +410,42 @@ const App: React.FC = () => {
       }
       setAuthChecking(false);
 
-      const [healthRes, aiRes, jobsRes, cachedRes] = await Promise.all([
-        axios.get(`${API_BASE}/health`),
-        axios.get(`${API_BASE}/config/ai`),
-        axios.get(`${API_BASE}/jobs`, { headers: activeHeaders }),
-        axios.get(`${API_BASE}/listings/cached`, { params: { location: initialParams.location } }),
+      const [healthRes, aiRes, jobsRes, cachedRes] = await Promise.allSettled([
+        axios.get(`${API_BASE}/health`, { timeout: 60000 }),
+        axios.get(`${API_BASE}/config/ai`, { timeout: 60000 }),
+        axios.get(`${API_BASE}/jobs`, { headers: activeHeaders, timeout: 60000 }),
+        axios.get(`${API_BASE}/listings/cached`, {
+          params: { location: initialParams.location },
+          timeout: 60000,
+        }),
       ]);
-      setBackendOnline(healthRes.data?.status === 'ok');
-      setAiConfig(aiRes.data);
-      setHistory(jobsRes.data || []);
+      const healthOk = healthRes.status === 'fulfilled' && healthRes.value.data?.status === 'ok';
+      setBackendOnline(healthOk);
+      if (aiRes.status === 'fulfilled') setAiConfig(aiRes.value.data);
+      if (jobsRes.status === 'fulfilled') setHistory(jobsRes.value.data || []);
 
-      if (cachedRes.data?.hit && Array.isArray(cachedRes.data.results) && cachedRes.data.results.length > 0) {
+      if (
+        cachedRes.status === 'fulfilled' &&
+        cachedRes.value.data?.hit &&
+        Array.isArray(cachedRes.value.data.results) &&
+        cachedRes.value.data.results.length > 0
+      ) {
+        const cachedData = cachedRes.value.data;
         setStatus({
           id: 'cached',
           status: 'completed',
           is_cached: true,
-          cached_at: cachedRes.data.cached_at,
-          query: cachedRes.data.query,
-          map_center: cachedRes.data.map_center,
-          summary: cachedRes.data.summary,
-          results: cachedRes.data.results,
-          source_stats: cachedRes.data.source_stats,
-          ai_provider_used: cachedRes.data.ai_provider_used,
-          ai_model_used: cachedRes.data.ai_model_used,
+          cached_at: cachedData.cached_at,
+          query: cachedData.query,
+          map_center: cachedData.map_center,
+          summary: cachedData.summary,
+          results: cachedData.results,
+          source_stats: cachedData.source_stats,
+          ai_provider_used: cachedData.ai_provider_used,
+          ai_model_used: cachedData.ai_model_used,
         });
-        if (cachedRes.data.map_center?.lat && cachedRes.data.map_center?.lng) {
-          setMapCenter({ lat: cachedRes.data.map_center.lat, lng: cachedRes.data.map_center.lng });
+        if (cachedData.map_center?.lat && cachedData.map_center?.lng) {
+          setMapCenter({ lat: cachedData.map_center.lat, lng: cachedData.map_center.lng });
         }
       }
     } catch {
@@ -654,14 +664,26 @@ const App: React.FC = () => {
       );
       setBackendOnline(true);
       setJobId(res.data.job_id);
-    } catch {
+    } catch (err) {
       setIsSearching(false);
-      setBackendOnline(false);
-      setStatus({
-        id: '',
-        status: 'failed',
-        error: `Could not reach backend at ${API_BASE}. Make sure FastAPI is running on port 8000.`,
-      });
+      if (axios.isAxiosError(err) && err.response) {
+        setBackendOnline(true);
+        const detail =
+          (typeof err.response.data?.detail === 'string' && err.response.data.detail) ||
+          `Request failed with status ${err.response.status}`;
+        setStatus({
+          id: '',
+          status: 'failed',
+          error: detail,
+        });
+      } else {
+        setBackendOnline(false);
+        setStatus({
+          id: '',
+          status: 'failed',
+          error: `Could not reach backend at ${API_BASE}. Make sure FastAPI is running or wait for Render cold start.`,
+        });
+      }
     }
   };
 
@@ -890,7 +912,15 @@ const App: React.FC = () => {
       <header className="sticky top-0 z-40 border-b border-slate-200/80 dark:border-white/10 bg-white/85 dark:bg-[#030712]/85 backdrop-blur-xl transition-colors">
         <div className="max-w-[1440px] mx-auto px-3 sm:px-4 md:px-6 lg:px-8 h-16 flex items-center justify-between gap-2 sm:gap-3">
           {/* Brand */}
-          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+          <button
+            type="button"
+            onClick={() => {
+              setActiveTab('dashboard');
+              setMobileMenuOpen(false);
+            }}
+            title="Go to Dashboard"
+            className="flex items-center gap-2 sm:gap-3 min-w-0 text-left cursor-pointer hover:opacity-90 transition-opacity focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded-xl"
+          >
             <div className="p-1.5 sm:p-2.5 rounded-xl premium-gradient shadow-lg shadow-blue-600/20 shrink-0">
               <Home className="w-4 h-4 sm:w-5 sm:h-5 text-white" />
             </div>
@@ -902,7 +932,7 @@ const App: React.FC = () => {
                 Map Discovery • Multi-Source Crawler • Free AI
               </p>
             </div>
-          </div>
+          </button>
 
           {/* Primary SaaS Navigation Tabs (Desktop) */}
           <nav aria-label="Primary Workspace" className="hidden md:flex items-center gap-1 p-1 rounded-2xl bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10">
@@ -1018,9 +1048,9 @@ const App: React.FC = () => {
             <button
               type="button"
               onClick={() => setShowAiModal(true)}
-              className="h-9 px-3 rounded-xl bg-slate-900 text-white dark:bg-white dark:text-slate-950 hover:opacity-90 transition-colors text-xs font-bold flex items-center gap-1.5 shadow-md whitespace-nowrap"
+              className="h-9 px-3 rounded-xl bg-indigo-500/15 hover:bg-indigo-500/25 dark:bg-purple-500/20 dark:hover:bg-purple-500/30 border border-indigo-400/40 dark:border-purple-400/35 text-indigo-700 dark:text-purple-200 transition-colors text-xs font-bold flex items-center gap-1.5 whitespace-nowrap"
             >
-              <KeyRound className="w-3.5 h-3.5 text-purple-300 dark:text-purple-600" />
+              <KeyRound className="w-3.5 h-3.5 text-indigo-600 dark:text-purple-300" />
               AI Keys ({configuredCount})
             </button>
 
@@ -1096,9 +1126,9 @@ const App: React.FC = () => {
               type="button"
               onClick={() => setShowAiModal(true)}
               aria-label="AI Keys"
-              className="px-2 py-1.5 rounded-xl bg-slate-900 text-white dark:bg-white dark:text-slate-950 text-xs font-bold flex items-center gap-1"
+              className="px-2 py-1.5 rounded-xl bg-indigo-500/15 hover:bg-indigo-500/25 dark:bg-purple-500/20 dark:hover:bg-purple-500/30 border border-indigo-400/40 dark:border-purple-400/35 text-indigo-700 dark:text-purple-200 text-xs font-bold flex items-center gap-1 transition-colors"
             >
-              <KeyRound className="w-3.5 h-3.5 text-purple-300 dark:text-purple-600" />
+              <KeyRound className="w-3.5 h-3.5 text-indigo-600 dark:text-purple-300" />
               <span>({configuredCount})</span>
             </button>
             <button
